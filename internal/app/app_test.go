@@ -22,7 +22,7 @@ func TestMemoryApplication(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(a.Close)
-	if _, ok := a.Repository.(*memory.ExecutionRepository); !ok || a.Registry == nil || a.Scheduler == nil || a.pool != nil {
+	if _, ok := a.Repository.(*memory.ExecutionRepository); !ok || a.Registry == nil || a.Scheduler == nil || a.cleanup != nil {
 		t.Fatal("unexpected memory application dependencies")
 	}
 	id, err := a.Repository.CreateExecution(context.Background(), engine.NewExecution{WorkflowID: "test", WorkflowVersion: 1})
@@ -61,7 +61,7 @@ func TestInvalidApplication(t *testing.T) {
 }
 
 // TestPostgresApplication verifies actual database connectivity, adapter
-// selection and application-owned pool cleanup. It does not mutate the database.
+// selection and delegated repository cleanup. It does not mutate the database.
 func TestPostgresApplication(t *testing.T) {
 	dsn := os.Getenv("PANDECTRUN_POSTGRES_TEST_DSN")
 	if dsn == "" {
@@ -72,14 +72,14 @@ func TestPostgresApplication(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(a.Close)
-	if _, ok := a.Repository.(*postgres.ExecutionRepository); !ok || a.Registry == nil || a.Scheduler == nil || a.pool == nil {
+	if _, ok := a.Repository.(*postgres.ExecutionRepository); !ok || a.Registry == nil || a.Scheduler == nil || a.cleanup == nil {
 		t.Fatal("unexpected PostgreSQL application dependencies")
 	}
 	a.Close()
 	a.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	if err := a.pool.Ping(ctx); err == nil {
-		t.Fatal("application did not close its connection pool")
+	if _, err := a.Repository.ListExecutions(ctx, engine.ExecutionQuery{}); err == nil {
+		t.Fatal("repository remained usable after application cleanup")
 	}
 }
