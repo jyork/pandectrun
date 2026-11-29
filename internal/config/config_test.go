@@ -10,10 +10,10 @@ import (
 // duration parsing, and rejection of unsupported configuration.
 func TestLoad(t *testing.T) {
 	tests := []struct {
-		name string
-		env map[string]string
-		backend RepositoryBackend
-		timeout time.Duration
+		name      string
+		env       map[string]string
+		backend   RepositoryBackend
+		timeout   time.Duration
 		wantError bool
 	}{
 		{name: "defaults", backend: RepositoryMemory, timeout: 10 * time.Second},

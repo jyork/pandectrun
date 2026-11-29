@@ -12,15 +12,15 @@ import (
 type RepositoryBackend string
 
 const (
-	RepositoryMemory RepositoryBackend = "memory"
+	RepositoryMemory   RepositoryBackend = "memory"
 	RepositoryPostgres RepositoryBackend = "postgres"
 )
 
 // Config contains application startup settings. PostgresDSN may contain
 // credentials and must not be logged.
 type Config struct {
-	Repository RepositoryBackend
-	PostgresDSN string
+	Repository     RepositoryBackend
+	PostgresDSN    string
 	StartupTimeout time.Duration
 }
 
