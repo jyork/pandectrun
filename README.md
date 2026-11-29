@@ -321,8 +321,9 @@ PANDECTRUN_REPOSITORY=postgres PANDECTRUN_POSTGRES_DSN='postgresql://pandectrun:
 ```
 
 PostgreSQL startup checks connectivity, not schema readiness. Apply migrations
-separately before executing workflows. The application owns and closes its
-connection pool; the engine receives only the repository interface. Invalid
+separately before executing workflows. The PostgreSQL adapter owns and closes its
+connection pool; the application coordinates cleanup through a backend-independent
+function, and the engine receives only the repository interface. Invalid
 configuration or connection failures stop startup without falling back to memory.
 Do not log DSNs or use development credentials in production.
 
