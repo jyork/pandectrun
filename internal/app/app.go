@@ -3,10 +3,8 @@ package app
 
 import (
 	"context"
-	"errors"
 	"sync"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jyork/pandectrun/internal/config"
 	"github.com/jyork/pandectrun/internal/engine"
 	"github.com/jyork/pandectrun/internal/persistence/memory"
@@ -14,12 +12,13 @@ import (
 )
 
 // Application holds the selected execution repository, step registry and
-// scheduler. The application owns any database connection pool.
+// scheduler. The application coordinates cleanup without managing adapter resources.
 type Application struct {
 	Repository engine.ExecutionRepository
-	Registry *engine.Registry
-	Scheduler *engine.Scheduler
-	pool *pgxpool.Pool
+	Registry   *engine.Registry
+	Scheduler  *engine.Scheduler
+
+	cleanup   func()
 	closeOnce sync.Once
 }
 
@@ -48,23 +47,12 @@ func New(ctx context.Context, cfg config.Config) (*Application, error) {
 	case config.RepositoryMemory:
 		a.Repository = memory.NewExecutionRepository()
 	case config.RepositoryPostgres:
-		poolConfig, err := pgxpool.ParseConfig(cfg.PostgresDSN)
+		repository, err := postgres.Open(ctx, cfg.PostgresDSN)
 		if err != nil {
-			return nil, errors.New("invalid PostgreSQL connection configuration")
+			return nil, err
 		}
-		pool, err := pgxpool.NewWithConfig(ctx, poolConfig)
-		if err != nil {
-			return nil, errors.New("could not initialize PostgreSQL connection pool")
-		}
-		if err := pool.Ping(ctx); err != nil {
-			pool.Close()
-			if ctx.Err() != nil {
-				return nil, ctx.Err()
-			}
-			return nil, errors.New("could not connect to PostgreSQL")
-		}
-		a.pool = pool
-		a.Repository = postgres.NewExecutionRepository(pool)
+		a.Repository = repository
+		a.cleanup = repository.Close
 	}
 	a.Scheduler = engine.NewScheduler(a.Registry, a.Repository)
 	return a, nil
@@ -74,8 +62,8 @@ func New(ctx context.Context, cfg config.Config) (*Application, error) {
 // Callers must finish outstanding repository operations before closing.
 func (a *Application) Close() {
 	a.closeOnce.Do(func() {
-		if a.pool != nil {
-			a.pool.Close()
+		if a.cleanup != nil {
+			a.cleanup()
 		}
 	})
 }
