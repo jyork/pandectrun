@@ -1,7 +1,8 @@
 # PostgreSQL persistence
 
-This package implements the engine's complete execution repository interface. The caller
-owns the pgx connection pool. Transactions use READ COMMITTED isolation and
+This package implements the engine's complete execution repository interface. Open creates and owns a pgx connection pool, verifies connectivity, and returns
+a repository that must be closed by its caller. NewExecutionRepository borrows
+an existing caller-owned pool; Close does not close borrowed pools. Transactions use READ COMMITTED isolation and
 do not automatically retry commit failures.
 
 ## Integration tests
@@ -51,4 +52,4 @@ success, terminal failure, and persisted cancellation requests observed between
 steps. The successful workflow test replaces the connection pool and repository
 before reading execution state, step outputs, attempts, and events. This verifies
 persistence across client reconnection, not database restart or automatic crash
-recovery. Application configuration remains separate work.
+recovery. Application startup selects this adapter through Open.

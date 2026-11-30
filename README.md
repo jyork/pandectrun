@@ -25,7 +25,7 @@ is a development-stage project, not yet a standalone workflow service.
 - GitHub Actions testing with the Go race detector and a PostgreSQL service.
 
 The PostgreSQL adapter implements all execution repository methods. Both adapters enforce the same creation constraints. Expanded scheduler and
-reconnection integration tests are included; verification of these tests is pending. Automatic crash recovery,
+reconnection integration tests are included; these tests have passed. Automatic crash recovery,
 distributed scheduling, persistent workflow definitions, HTTP APIs, and AI
 provider integrations are not yet implemented.
 
@@ -238,8 +238,11 @@ Workflow executions should be traceable from the incoming API request through in
 ```text
 pandectrun/
 ├── .github/workflows/       # CI
+├── cmd/pandectrun/          # Application startup command
 ├── docs/                    # Architecture and execution design
 ├── internal/
+│   ├── app/                 # Dependency composition and resource ownership
+│   ├── config/              # Environment configuration
 │   ├── engine/              # DAG, scheduler, models and repository contract
 │   └── persistence/
 │       ├── memory/          # In-memory repository
@@ -293,6 +296,44 @@ They skip when the test DSN is absent. Never use a production database for
 these tests. See the [PostgreSQL adapter README](internal/persistence/postgres/README.md)
 for additional details.
 
+## Application Configuration
+
+The startup command initializes the configured repository, registry, and
+scheduler, reports successful initialization, and exits. It is not yet a
+long-running service.
+
+| Environment variable | Default | Purpose |
+| --- | --- | --- |
+| PANDECTRUN_REPOSITORY | memory | Select memory or postgres |
+| PANDECTRUN_POSTGRES_DSN | unset | Required for postgres; may contain credentials |
+| PANDECTRUN_STARTUP_TIMEOUT | 10s | Positive Go duration for startup |
+
+Run with the in-memory repository:
+
+```bash
+PANDECTRUN_REPOSITORY=memory go run ./cmd/pandectrun
+```
+
+Run against the local PostgreSQL development service:
+
+```bash
+PANDECTRUN_REPOSITORY=postgres PANDECTRUN_POSTGRES_DSN='postgresql://pandectrun:pandectrun_dev@localhost:5432/pandectrun?sslmode=disable' go run ./cmd/pandectrun
+```
+
+PostgreSQL startup checks connectivity, not schema readiness. Apply migrations
+separately before executing workflows. The PostgreSQL adapter owns and closes its
+connection pool; the application coordinates cleanup through a backend-independent
+function, and the engine receives only the repository interface. Invalid
+configuration or connection failures stop startup without falling back to memory.
+Do not log DSNs or use development credentials in production.
+
+Run application integration tests with the same test DSN used for persistence
+tests:
+
+```bash
+PANDECTRUN_POSTGRES_TEST_DSN='postgresql://pandectrun:pandectrun_dev@localhost:5432/pandectrun_test?sslmode=disable' go test -v ./internal/app/...
+```
+
 ## Roadmap
 
 ### Phase 1 — Execution Core
@@ -303,8 +344,8 @@ for additional details.
 - [x] In-memory execution repository
 - [x] PostgreSQL repository implementation
 - [x] Backend contract harmonization
-- [ ] Complete PostgreSQL scheduler and reconnection integration verification
-- [ ] Application configuration and repository selection
+- [x] Complete PostgreSQL scheduler and reconnection integration verification
+- [x] Application configuration and repository selection (startup command; verification pending)
 - [ ] REST API and persistent workflow definitions
 
 ### Phase 2 — Production Behavior
