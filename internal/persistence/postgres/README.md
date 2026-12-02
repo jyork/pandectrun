@@ -55,3 +55,6 @@ steps. The successful workflow test replaces the connection pool and repository
 before reading execution state, step outputs, attempts, and events. This verifies
 persistence across client reconnection, not database restart or automatic crash
 recovery. Application startup selects this adapter through Open.
+
+WorkflowDefinitions returns a definition repository borrowing the same pool.
+Integration schemas apply both migrations. See [workflow persistence](../../../docs/workflow-persistence.md).
