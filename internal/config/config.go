@@ -19,10 +19,10 @@ const (
 // Config contains application startup settings. PostgresDSN must not contain
 // credentials. PostgresPasswordFile identifies an optional mounted secret.
 type Config struct {
-	Repository     RepositoryBackend
-	PostgresDSN    string
+	Repository           RepositoryBackend
+	PostgresDSN          string
 	PostgresPasswordFile string
-	StartupTimeout time.Duration
+	StartupTimeout       time.Duration
 }
 
 // Load reads application configuration from environment variables.
