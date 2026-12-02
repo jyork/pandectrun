@@ -267,6 +267,20 @@ go test ./...
 go vet ./...
 ```
 
+Create a local password file before starting Compose. Keep it outside version control.
+For a fresh database, generate a random password:
+
+```bash
+mkdir -p .secrets
+chmod 700 .secrets
+(umask 077; openssl rand -hex 32 > .secrets/postgres_password)
+```
+
+For an existing database, put its current password in that file using a trusted
+editor or a hidden-input prompt; changing the file does not rotate an existing
+PostgreSQL role password. Do not delete the database volume to change credentials.
+On Windows, restrict access using NTFS permissions.
+
 Start the local PostgreSQL 18 service:
 
 ```bash
@@ -288,7 +302,7 @@ docker compose exec -T postgres createdb -U pandectrun pandectrun_test
 Run the PostgreSQL integration tests:
 
 ```bash
-PANDECTRUN_POSTGRES_TEST_DSN='postgresql://pandectrun:pandectrun_dev@localhost:5432/pandectrun_test?sslmode=disable' go test -v ./internal/persistence/postgres/...
+PANDECTRUN_POSTGRES_TEST_DSN='postgresql://pandectrun@localhost:5432/pandectrun_test?sslmode=disable' PANDECTRUN_POSTGRES_TEST_PASSWORD_FILE="$PWD/.secrets/postgres_password" go test -v ./internal/persistence/postgres/...
 ```
 
 Integration tests create isolated schemas and apply the migration themselves.
@@ -305,7 +319,8 @@ long-running service.
 | Environment variable | Default | Purpose |
 | --- | --- | --- |
 | PANDECTRUN_REPOSITORY | memory | Select memory or postgres |
-| PANDECTRUN_POSTGRES_DSN | unset | Required for postgres; may contain credentials |
+| PANDECTRUN_POSTGRES_DSN | unset | Required password-free PostgreSQL URL |
+| PANDECTRUN_POSTGRES_PASSWORD_FILE | unset | Optional path to password secret |
 | PANDECTRUN_STARTUP_TIMEOUT | 10s | Positive Go duration for startup |
 
 Run with the in-memory repository:
@@ -317,7 +332,7 @@ PANDECTRUN_REPOSITORY=memory go run ./cmd/pandectrun
 Run against the local PostgreSQL development service:
 
 ```bash
-PANDECTRUN_REPOSITORY=postgres PANDECTRUN_POSTGRES_DSN='postgresql://pandectrun:pandectrun_dev@localhost:5432/pandectrun?sslmode=disable' go run ./cmd/pandectrun
+PANDECTRUN_REPOSITORY=postgres PANDECTRUN_POSTGRES_DSN='postgresql://pandectrun@localhost:5432/pandectrun?sslmode=disable' PANDECTRUN_POSTGRES_PASSWORD_FILE="$PWD/.secrets/postgres_password" go run ./cmd/pandectrun
 ```
 
 PostgreSQL startup checks connectivity, not schema readiness. Apply migrations
@@ -325,13 +340,13 @@ separately before executing workflows. The PostgreSQL adapter owns and closes it
 connection pool; the application coordinates cleanup through a backend-independent
 function, and the engine receives only the repository interface. Invalid
 configuration or connection failures stop startup without falling back to memory.
-Do not log DSNs or use development credentials in production.
+See [database credential policy](docs/database-credentials.md).
 
 Run application integration tests with the same test DSN used for persistence
 tests:
 
 ```bash
-PANDECTRUN_POSTGRES_TEST_DSN='postgresql://pandectrun:pandectrun_dev@localhost:5432/pandectrun_test?sslmode=disable' go test -v ./internal/app/...
+PANDECTRUN_POSTGRES_TEST_DSN='postgresql://pandectrun@localhost:5432/pandectrun_test?sslmode=disable' PANDECTRUN_POSTGRES_TEST_PASSWORD_FILE="$PWD/.secrets/postgres_password" go test -v ./internal/app/...
 ```
 
 ## Roadmap
@@ -345,7 +360,8 @@ PANDECTRUN_POSTGRES_TEST_DSN='postgresql://pandectrun:pandectrun_dev@localhost:5
 - [x] PostgreSQL repository implementation
 - [x] Backend contract harmonization
 - [x] Complete PostgreSQL scheduler and reconnection integration verification
-- [x] Application configuration and repository selection (startup command; verification pending)
+- [x] Application configuration and repository selection
+- [x] File-based database credential configuration (verification pending)
 - [ ] REST API and persistent workflow definitions
 
 ### Phase 2 — Production Behavior

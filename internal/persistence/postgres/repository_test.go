@@ -22,7 +22,7 @@ func testRepository(t *testing.T) *ExecutionRepository {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	config, err := pgxpool.ParseConfig(dsn)
+	config, err := parsePoolConfig(dsn, os.Getenv("PANDECTRUN_POSTGRES_TEST_PASSWORD_FILE"))
 	if err != nil {
 		t.Fatal(err)
 	}

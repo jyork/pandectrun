@@ -47,7 +47,7 @@ func New(ctx context.Context, cfg config.Config) (*Application, error) {
 	case config.RepositoryMemory:
 		a.Repository = memory.NewExecutionRepository()
 	case config.RepositoryPostgres:
-		repository, err := postgres.Open(ctx, cfg.PostgresDSN)
+		repository, err := postgres.Open(ctx, cfg.PostgresDSN, cfg.PostgresPasswordFile)
 		if err != nil {
 			return nil, err
 		}

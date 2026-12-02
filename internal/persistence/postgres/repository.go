@@ -36,18 +36,19 @@ func NewExecutionRepository(pool *pgxpool.Pool) *ExecutionRepository {
 //
 // Parameters:
 //   - ctx: context controlling connection initialization and connectivity checks.
-//   - dsn: PostgreSQL connection string, which may contain credentials.
+//   - dsn: password-free PostgreSQL connection URL.
+//   - passwordFile: optional path to a mounted password secret.
 //
 // Returns:
 //   - *ExecutionRepository: a repository whose pool is released by Close.
 //   - error: a sanitized startup error or context cancellation error.
-func Open(ctx context.Context, dsn string) (*ExecutionRepository, error) {
+func Open(ctx context.Context, dsn, passwordFile string) (*ExecutionRepository, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	config, err := pgxpool.ParseConfig(dsn)
+	config, err := parsePoolConfig(dsn, passwordFile)
 	if err != nil {
-		return nil, errors.New("invalid PostgreSQL connection configuration")
+		return nil, err
 	}
 	pool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {

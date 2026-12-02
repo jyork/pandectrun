@@ -5,6 +5,8 @@ a repository that must be closed by its caller. NewExecutionRepository borrows
 an existing caller-owned pool; Close does not close borrowed pools. Transactions use READ COMMITTED isolation and
 do not automatically retry commit failures.
 
+See [database credential policy](../../../docs/database-credentials.md) for secret setup.
+
 ## Integration tests
 
 With the development Compose service running, create a separate test database
@@ -17,7 +19,7 @@ docker compose exec -T postgres createdb -U pandectrun pandectrun_test
 Run the integration tests:
 
 ```bash
-PANDECTRUN_POSTGRES_TEST_DSN='postgresql://pandectrun:pandectrun_dev@localhost:5432/pandectrun_test?sslmode=disable' go test -v ./internal/persistence/postgres/...
+PANDECTRUN_POSTGRES_TEST_DSN='postgresql://pandectrun@localhost:5432/pandectrun_test?sslmode=disable' PANDECTRUN_POSTGRES_TEST_PASSWORD_FILE="$PWD/.secrets/postgres_password" go test -v ./internal/persistence/postgres/...
 ```
 
 Without the environment variable, database integration tests skip. CI provides

@@ -12,13 +12,13 @@ import (
 // TestOpenInvalidConfiguration verifies that malformed DSNs do not expose
 // credentials and that cancelled startup contexts are respected.
 func TestOpenInvalidConfiguration(t *testing.T) {
-	r, err := Open(context.Background(), "postgres://user:secret@localhost:bad/db")
+	r, err := Open(context.Background(), "postgres://user:secret@localhost:bad/db", "")
 	if r != nil || err == nil || strings.Contains(err.Error(), "secret") {
 		t.Fatal("expected sanitized configuration error")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	r, err = Open(ctx, "")
+	r, err = Open(ctx, "", "")
 	if r != nil || !errors.Is(err, context.Canceled) {
 		t.Fatal("expected cancelled startup")
 	}
@@ -33,7 +33,7 @@ func TestOpenOwnedPool(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	r, err := Open(ctx, dsn)
+	r, err := Open(ctx, dsn, os.Getenv("PANDECTRUN_POSTGRES_TEST_PASSWORD_FILE"))
 	requireSuccess(t, err)
 	t.Cleanup(r.Close)
 	requireSuccess(t, r.pool.Ping(ctx))

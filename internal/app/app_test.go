@@ -67,7 +67,7 @@ func TestPostgresApplication(t *testing.T) {
 	if dsn == "" {
 		t.Skip("PANDECTRUN_POSTGRES_TEST_DSN is not configured")
 	}
-	a, err := New(context.Background(), config.Config{Repository: config.RepositoryPostgres, PostgresDSN: dsn, StartupTimeout: 10 * time.Second})
+	a, err := New(context.Background(), config.Config{Repository: config.RepositoryPostgres, PostgresDSN: dsn, PostgresPasswordFile: os.Getenv("PANDECTRUN_POSTGRES_TEST_PASSWORD_FILE"), StartupTimeout: 10 * time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}
