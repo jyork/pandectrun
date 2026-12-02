@@ -6,15 +6,29 @@ This directory contains ordered SQL migrations for the execution repository.
 
 From the repository root, with Docker Desktop or Docker Engine running:
 
+Create a local password file before starting Compose. Keep it outside version control.
+For a fresh database, generate a random password:
+
+```bash
+mkdir -p .secrets
+chmod 700 .secrets
+(umask 077; openssl rand -hex 32 > .secrets/postgres_password)
+```
+
+For an existing database, put its current password in that file using a trusted
+editor or a hidden-input prompt; changing the file does not rotate an existing
+PostgreSQL role password. Do not delete the database volume to change credentials.
+On Windows, restrict access using NTFS permissions.
+
 ```bash
 docker compose up -d --wait
 ```
 
 The PostgreSQL 18 service listens on localhost port 5432 and stores data in a
-persistent Compose-managed volume. The development-only connection URL is:
+persistent Compose-managed volume. Use the password file or a native pgpass file for client authentication. The development-only connection URL is:
 
 ```text
-postgresql://pandectrun:pandectrun_dev@localhost:5432/pandectrun?sslmode=disable
+postgresql://pandectrun@localhost:5432/pandectrun?sslmode=disable
 ```
 
 If a standalone PostgreSQL container is already using port 5432, stop it first

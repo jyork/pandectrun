@@ -18,7 +18,7 @@ func TestLoad(t *testing.T) {
 	}{
 		{name: "defaults", backend: RepositoryMemory, timeout: 10 * time.Second},
 		{name: "memory", env: map[string]string{"PANDECTRUN_REPOSITORY": "memory"}, backend: RepositoryMemory, timeout: 10 * time.Second},
-		{name: "postgres", env: map[string]string{"PANDECTRUN_REPOSITORY": "postgres", "PANDECTRUN_POSTGRES_DSN": "postgres://user:secret@localhost/db", "PANDECTRUN_STARTUP_TIMEOUT": "2s"}, backend: RepositoryPostgres, timeout: 2 * time.Second},
+		{name: "postgres", env: map[string]string{"PANDECTRUN_REPOSITORY": "postgres", "PANDECTRUN_POSTGRES_DSN": "postgres://user@localhost/db?sslmode=disable", "PANDECTRUN_POSTGRES_PASSWORD_FILE": "/run/secrets/password", "PANDECTRUN_STARTUP_TIMEOUT": "2s"}, backend: RepositoryPostgres, timeout: 2 * time.Second},
 		{name: "missing DSN", env: map[string]string{"PANDECTRUN_REPOSITORY": "postgres"}, wantError: true},
 		{name: "unknown backend", env: map[string]string{"PANDECTRUN_REPOSITORY": "other"}, wantError: true},
 		{name: "empty backend", env: map[string]string{"PANDECTRUN_REPOSITORY": ""}, wantError: true},
@@ -42,7 +42,8 @@ func TestLoad(t *testing.T) {
 				t.Fatal(err)
 			}
 			if cfg.Repository != tc.backend || cfg.StartupTimeout != tc.timeout ||
-				cfg.PostgresDSN != tc.env["PANDECTRUN_POSTGRES_DSN"] {
+				cfg.PostgresDSN != tc.env["PANDECTRUN_POSTGRES_DSN"] ||
+				cfg.PostgresPasswordFile != tc.env["PANDECTRUN_POSTGRES_PASSWORD_FILE"] {
 				t.Fatal("unexpected configuration")
 			}
 		})

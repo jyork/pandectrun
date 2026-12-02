@@ -14,21 +14,6 @@ jobs:
     name: Go test
     runs-on: ubuntu-latest
 
-    services:
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_USER: pandectrun
-          POSTGRES_PASSWORD: pandectrun_test
-          POSTGRES_DB: pandectrun_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U pandectrun -d pandectrun_test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 12
-
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -39,8 +24,25 @@ jobs:
           go-version: "1.27"
           cache: true
 
+      - name: Start isolated PostgreSQL test database
+        shell: bash
+        run: |
+          mkdir -p .secrets
+          chmod 700 .secrets
+          umask 077
+          openssl rand -hex 32 > .secrets/postgres_password
+          docker compose up -d --wait
+          docker compose exec -T postgres createdb -U pandectrun pandectrun_test
+
       - name: Run tests with race detector
         env:
           CGO_ENABLED: "1"
-          PANDECTRUN_POSTGRES_TEST_DSN: postgresql://pandectrun:pandectrun_test@localhost:5432/pandectrun_test?sslmode=disable
+          PANDECTRUN_POSTGRES_TEST_DSN: postgresql://pandectrun@localhost:5432/pandectrun_test?sslmode=disable
+          PANDECTRUN_POSTGRES_TEST_PASSWORD_FILE: ${{ github.workspace }}/.secrets/postgres_password
         run: go test -race ./...
+
+      - name: Clean up test database and secret
+        if: always()
+        run: |
+          docker compose down -v
+          rm -f .secrets/postgres_password

@@ -25,7 +25,9 @@ func migratedRepository(t *testing.T) *ExecutionRepository {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	admin, err := pgxpool.New(ctx, dsn)
+	config, err := parsePoolConfig(dsn, os.Getenv("PANDECTRUN_POSTGRES_TEST_PASSWORD_FILE"))
+	requireSuccess(t, err)
+	admin, err := pgxpool.NewWithConfig(ctx, config)
 	requireSuccess(t, err)
 	t.Cleanup(admin.Close)
 	schema := pgx.Identifier{"test_" + uuid.NewV4().String()}.Sanitize()
@@ -38,8 +40,7 @@ func migratedRepository(t *testing.T) *ExecutionRepository {
 			t.Errorf("drop test schema: %v", err)
 		}
 	})
-	config, err := pgxpool.ParseConfig(dsn)
-	requireSuccess(t, err)
+	config = config.Copy()
 	config.ConnConfig.RuntimeParams["search_path"] = schema
 	config.MaxConns = 8
 	config.MinConns = 0

@@ -16,11 +16,12 @@ const (
 	RepositoryPostgres RepositoryBackend = "postgres"
 )
 
-// Config contains application startup settings. PostgresDSN may contain
-// credentials and must not be logged.
+// Config contains application startup settings. PostgresDSN must not contain
+// credentials. PostgresPasswordFile identifies an optional mounted secret.
 type Config struct {
 	Repository     RepositoryBackend
 	PostgresDSN    string
+	PostgresPasswordFile string
 	StartupTimeout time.Duration
 }
 
@@ -40,6 +41,7 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 		cfg.Repository = RepositoryBackend(strings.TrimSpace(value))
 	}
 	cfg.PostgresDSN, _ = lookup("PANDECTRUN_POSTGRES_DSN")
+	cfg.PostgresPasswordFile, _ = lookup("PANDECTRUN_POSTGRES_PASSWORD_FILE")
 	if value, ok := lookup("PANDECTRUN_STARTUP_TIMEOUT"); ok {
 		timeout, err := time.ParseDuration(value)
 		if err != nil {

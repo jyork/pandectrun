@@ -4,8 +4,10 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: pandectrun
-      POSTGRES_PASSWORD: pandectrun_dev
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
       POSTGRES_DB: pandectrun
+    secrets:
+      - postgres_password
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
@@ -18,3 +20,7 @@ services:
 
 volumes:
   pgdata:
+
+secrets:
+  postgres_password:
+    file: ${PANDECTRUN_POSTGRES_PASSWORD_FILE:-./.secrets/postgres_password}
