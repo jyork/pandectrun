@@ -15,6 +15,7 @@ import (
 // scheduler. The application coordinates cleanup without managing adapter resources.
 type Application struct {
 	Repository engine.ExecutionRepository
+	Workflows  engine.WorkflowDefinitionRepository
 	Registry   *engine.Registry
 	Scheduler  *engine.Scheduler
 
@@ -46,12 +47,14 @@ func New(ctx context.Context, cfg config.Config) (*Application, error) {
 	switch cfg.Repository {
 	case config.RepositoryMemory:
 		a.Repository = memory.NewExecutionRepository()
+		a.Workflows = memory.NewWorkflowDefinitionRepository()
 	case config.RepositoryPostgres:
 		repository, err := postgres.Open(ctx, cfg.PostgresDSN, cfg.PostgresPasswordFile)
 		if err != nil {
 			return nil, err
 		}
 		a.Repository = repository
+		a.Workflows = repository.WorkflowDefinitions()
 		a.cleanup = repository.Close
 	}
 	a.Scheduler = engine.NewScheduler(a.Registry, a.Repository)

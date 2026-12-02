@@ -49,6 +49,13 @@ use `docker compose down -v`.
 These credentials and settings are for local development only. Migrations
 are intentionally applied explicitly rather than automatically on startup.
 
+## Workflow definitions (version 2)
+
+Apply 000002_workflow_definitions.up.sql after version 1, in a transaction.
+It adds normalized definition tables without changing execution records.
+For rollback, apply 000002_workflow_definitions.down.sql before version 1's down migration.
+See [workflow persistence](../../docs/workflow-persistence.md).
+
 ## Applying migrations
 
 Version 1 is a single transactional migration. From the repository root:
@@ -71,7 +78,7 @@ data. Automated migration version tracking can be added when deployment is built
 ## Contract and crash recovery
 
 The tables mirror `Execution`, `StepExecution`, `StepAttempt`, and
-`ExecutionEvent`. Workflow definitions and execution relations are deferred.
+`ExecutionEvent`. Workflow definitions are added by version 2; execution-to-definition foreign keys are deferred.
 The `execution_events.id` identity provides a stable ordering key for event
 retrieval; `created_at` alone does not guarantee a total order.
 

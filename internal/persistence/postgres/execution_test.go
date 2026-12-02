@@ -47,10 +47,13 @@ func migratedRepository(t *testing.T) *ExecutionRepository {
 	pool, err := pgxpool.NewWithConfig(ctx, config)
 	requireSuccess(t, err)
 	t.Cleanup(pool.Close)
-	migration, err := os.ReadFile("../../../migrations/postgres/000001_execution_schema.up.sql")
-	requireSuccess(t, err)
-	_, err = pool.Exec(ctx, string(migration), pgx.QueryExecModeSimpleProtocol)
-	requireSuccess(t, err)
+	// Apply both migrations in order to the isolated schema.
+	for _, name := range []string{"000001_execution_schema.up.sql", "000002_workflow_definitions.up.sql"} {
+		migration, err := os.ReadFile("../../../migrations/postgres/" + name)
+		requireSuccess(t, err)
+		_, err = pool.Exec(ctx, string(migration), pgx.QueryExecModeSimpleProtocol)
+		requireSuccess(t, err)
+	}
 	return NewExecutionRepository(pool)
 }
 
