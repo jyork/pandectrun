@@ -11,7 +11,7 @@ import (
 
 // WorkflowDefinitionRepository stores immutable workflow versions in memory.
 type WorkflowDefinitionRepository struct {
-	mu sync.RWMutex
+	mu          sync.RWMutex
 	definitions map[string]map[int]engine.WorkflowDefinition
 }
 
