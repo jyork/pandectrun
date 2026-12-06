@@ -104,6 +104,8 @@ The second reference workflow demonstrates a business-oriented orchestration use
 
 ## Architecture
 
+See the [project terminology](docs/terminology.md) for the domain vocabulary used throughout PandectRun.
+
 See the [architecture document and Mermaid diagram](docs/architecture.md).
 
 The engine owns the execution repository interface and is independent of
@@ -243,7 +245,7 @@ pandectrun/
 ├── internal/
 │   ├── app/                 # Dependency composition and resource ownership
 │   ├── config/              # Environment configuration
-│   ├── engine/              # DAG, scheduler, models and repository contract
+│   ├── engine/              # Workflow validation, scheduler, models and repository contracts
 │   └── persistence/
 │       ├── memory/          # In-memory repository
 │       ├── postgres/        # PostgreSQL repository

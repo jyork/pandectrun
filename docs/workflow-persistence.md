@@ -12,13 +12,13 @@ Composite foreign keys constrain both ends of each edge to the same version.
 Positions preserve declaration and dependency order. Retry durations use signed
 64-bit nanoseconds, matching Go time.Duration. Only step-specific config uses
 JSONB; SQL NULL and JSON null are distinct. JSONB may canonicalize JSON text.
-The memory adapter returns detached copies. Both validate DAG structure,
+The memory adapter returns detached copies. Both validate workflow structure, including acyclicity,
 duplicate edges, retry bounds and JSON syntax before creation. Registry and
 step-specific semantic validation remain execution concerns. PostgreSQL JSONB
 has additional representational limits (such as escaped NUL and numeric range).
 
 A complete version is inserted in one transaction. Reads use repeatable-read
-snapshots and reconstruct ordered nodes and edges. Lists return complete
+snapshots and reconstruct ordered step definitions and dependencies. Lists return complete
 definitions; pagination and optimized bulk loading are deferred.
 
 Application exposes both repository interfaces. The PostgreSQL workflow adapter

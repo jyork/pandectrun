@@ -13,7 +13,7 @@ import (
 	"github.com/jyork/pandectrun/internal/engine"
 )
 
-// WorkflowDefinitionRepository persists immutable DAGs using a borrowed pool.
+// WorkflowDefinitionRepository persists immutable workflow definitions using a borrowed pool.
 type WorkflowDefinitionRepository struct {
 	pool *pgxpool.Pool
 }
@@ -44,7 +44,7 @@ func (r *WorkflowDefinitionRepository) CreateWorkflow(ctx context.Context, def e
 		if tag.RowsAffected() == 0 {
 			return engine.ErrAlreadyExists
 		}
-		// Insert all nodes before edges so forward references are valid.
+		// Insert all step definitions before dependencies so forward references are valid.
 		for position, step := range def.Steps {
 			_, err := tx.Exec(ctx, `INSERT INTO step_definitions
 				(workflow_id, workflow_version, step_id, step_type, position, config, max_attempts, base_delay_ns, max_delay_ns)
@@ -141,7 +141,7 @@ func (r *WorkflowDefinitionRepository) read(ctx context.Context, query string, a
 	return defs, nil
 }
 
-// loadWorkflowSteps reconstructs ordered nodes and edges from normalized rows.
+// loadWorkflowSteps reconstructs ordered step definitions and dependencies from normalized rows.
 func loadWorkflowSteps(ctx context.Context, tx pgx.Tx, def *engine.WorkflowDefinition) error {
 	rows, err := tx.Query(ctx, `SELECT step_id, step_type, config::text, max_attempts, base_delay_ns, max_delay_ns
 		FROM step_definitions WHERE workflow_id=$1 AND workflow_version=$2 ORDER BY position`, def.ID, def.Version)

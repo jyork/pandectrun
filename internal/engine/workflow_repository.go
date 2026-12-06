@@ -9,7 +9,8 @@ import (
 	"unicode/utf8"
 )
 
-// WorkflowDefinitionRepository stores immutable, caller-versioned DAGs.
+// WorkflowDefinitionRepository manages the persistence and retrieval
+// of immutable, versioned workflow definitions. Callers assign versions.
 // Create rejects duplicate identities; reads return independent definitions.
 // ListWorkflows returns the latest version per ID, ordered by ID.
 // ListWorkflowVersions returns all versions for an ID in ascending order;
