@@ -72,7 +72,7 @@ type RetryPolicy struct {
 	MaxDelay    time.Duration `json:"max_delay,omitempty"`
 }
 
-// WorkflowDefinition is an immutable, versioned description of a workflow DAG.
+// WorkflowDefinition is an immutable, versioned specification of a workflow.
 type WorkflowDefinition struct {
 	ID      string           `json:"id"`
 	Name    string           `json:"name"`
@@ -80,7 +80,8 @@ type WorkflowDefinition struct {
 	Steps   []StepDefinition `json:"steps"`
 }
 
-// StepDefinition describes one logical node in a workflow DAG and its implementation-specific configuration.
+// StepDefinition specifies an operation within a workflow definition, including
+// its dependencies, retry policy, and implementation-specific configuration.
 type StepDefinition struct {
 	ID        string          `json:"id"`
 	Type      string          `json:"type"`

@@ -104,6 +104,8 @@ The second reference workflow demonstrates a business-oriented orchestration use
 
 ## Architecture
 
+See the [project terminology](docs/terminology.md) for the domain vocabulary used throughout PandectRun.
+
 See the [architecture document and Mermaid diagram](docs/architecture.md).
 
 The engine owns the execution repository interface and is independent of
@@ -243,7 +245,7 @@ pandectrun/
 ├── internal/
 │   ├── app/                 # Dependency composition and resource ownership
 │   ├── config/              # Environment configuration
-│   ├── engine/              # DAG, scheduler, models and repository contract
+│   ├── engine/              # Workflow validation, scheduler, models and repository contracts
 │   └── persistence/
 │       ├── memory/          # In-memory repository
 │       ├── postgres/        # PostgreSQL repository
@@ -310,6 +312,14 @@ They skip when the test DSN is absent. Never use a production database for
 these tests. See the [PostgreSQL adapter README](internal/persistence/postgres/README.md)
 for additional details.
 
+Apply migration 000002 after 000001 to enable workflow definition storage:
+
+```bash
+docker compose exec -T postgres psql -U pandectrun -d pandectrun -v ON_ERROR_STOP=1 -1 < migrations/postgres/000002_workflow_definitions.up.sql
+```
+
+See [workflow persistence](docs/workflow-persistence.md) for versioning and schema details.
+
 ## Application Configuration
 
 The startup command initializes the configured repository, registry, and
@@ -361,8 +371,9 @@ PANDECTRUN_POSTGRES_TEST_DSN='postgresql://pandectrun@localhost:5432/pandectrun_
 - [x] Backend contract harmonization
 - [x] Complete PostgreSQL scheduler and reconnection integration verification
 - [x] Application configuration and repository selection
-- [x] File-based database credential configuration (verification pending)
-- [ ] REST API and persistent workflow definitions
+- [x] File-based database credential configuration
+- [x] Persistent workflow definitions (verification pending)
+- [ ] REST API
 
 ### Phase 2 — Production Behavior
 

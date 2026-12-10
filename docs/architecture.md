@@ -1,5 +1,7 @@
 # PandectRun Architecture
 
+See [project terminology](terminology.md) for definitions of the domain entities and implementation concepts used in this document.
+
 This diagram describes the target architecture. Components are introduced incrementally according to the project roadmap; the first runnable version does not require every component shown here.
 
 ```mermaid

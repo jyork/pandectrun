@@ -22,7 +22,7 @@ func TestMemoryApplication(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(a.Close)
-	if _, ok := a.Repository.(*memory.ExecutionRepository); !ok || a.Registry == nil || a.Scheduler == nil || a.cleanup != nil {
+	if _, ok := a.Repository.(*memory.ExecutionRepository); !ok || a.Workflows == nil || a.Registry == nil || a.Scheduler == nil || a.cleanup != nil {
 		t.Fatal("unexpected memory application dependencies")
 	}
 	id, err := a.Repository.CreateExecution(context.Background(), engine.NewExecution{WorkflowID: "test", WorkflowVersion: 1})
@@ -72,7 +72,7 @@ func TestPostgresApplication(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(a.Close)
-	if _, ok := a.Repository.(*postgres.ExecutionRepository); !ok || a.Registry == nil || a.Scheduler == nil || a.cleanup == nil {
+	if _, ok := a.Repository.(*postgres.ExecutionRepository); !ok || a.Workflows == nil || a.Registry == nil || a.Scheduler == nil || a.cleanup == nil {
 		t.Fatal("unexpected PostgreSQL application dependencies")
 	}
 	a.Close()
