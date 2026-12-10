@@ -17,7 +17,7 @@ func TestWorkflowRoutes(t *testing.T) {
 	body := `{"id":"example","version":1,"steps":[{"id":"a","type":"test"}]}`
 	for _, tc := range []struct {
 		method, path, body string
-		status int
+		status             int
 	}{
 		{"GET", "/health/live", "", 200},
 		{"GET", "/health/ready", "", 200},

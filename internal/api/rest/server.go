@@ -12,9 +12,9 @@ import (
 
 // API holds transport dependencies and the service readiness state.
 type API struct {
-	workflows *app.WorkflowService
+	workflows    *app.WorkflowService
 	maxBodyBytes int64
-	ready atomic.Bool
+	ready        atomic.Bool
 }
 
 // New returns an HTTP API using workflows and a positive request body limit.

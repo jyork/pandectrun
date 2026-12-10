@@ -40,7 +40,7 @@ func loadHTTP(lookup func(string) (string, bool)) (HTTPConfig, error) {
 		return HTTPConfig{}, errors.New("PANDECTRUN_HTTP_ADDRESS must specify a loopback IP and valid port")
 	}
 	for _, setting := range []struct {
-		key string
+		key    string
 		target *time.Duration
 	}{
 		{"PANDECTRUN_HTTP_READ_TIMEOUT", &cfg.ReadTimeout},

@@ -14,8 +14,8 @@ func TestLoadHTTP(t *testing.T) {
 		t.Fatalf("unexpected defaults: %+v, %v", cfg, err)
 	}
 	for key, value := range map[string]string{
-		"PANDECTRUN_HTTP_ADDRESS": "0.0.0.0:8080",
-		"PANDECTRUN_HTTP_READ_TIMEOUT": "0s",
+		"PANDECTRUN_HTTP_ADDRESS":        "0.0.0.0:8080",
+		"PANDECTRUN_HTTP_READ_TIMEOUT":   "0s",
 		"PANDECTRUN_HTTP_MAX_BODY_BYTES": "-1",
 	} {
 		_, err := loadHTTP(func(name string) (string, bool) {
