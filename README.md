@@ -151,16 +151,23 @@ Each step receives the accumulated execution context and contributes structured 
 
 ## API Direction
 
-The following endpoints are proposed, not implemented.
+Run `go run ./cmd/pandectrun` to start the loopback HTTP service at `127.0.0.1:8080`.
+
+Workflow definition endpoints and health checks are implemented in the [REST API foundation](docs/rest-api.md). Execution endpoints remain proposed. The API uses the /api/v1 prefix.
 
 ```text
-POST /workflows
-GET  /workflows/{workflow_id}
-POST /workflows/{workflow_id}/executions
-GET  /executions/{execution_id}
-POST /executions/{execution_id}/cancel
-POST /executions/{execution_id}/retry
-GET  /executions/{execution_id}/events
+POST /api/v1/workflows
+GET  /api/v1/workflows
+GET  /api/v1/workflows/{workflow_id}
+GET  /api/v1/workflows/{workflow_id}/versions
+GET  /api/v1/workflows/{workflow_id}/versions/{version}
+
+# Proposed execution endpoints
+POST /api/v1/workflows/{workflow_id}/executions
+GET  /api/v1/executions/{execution_id}
+POST /api/v1/executions/{execution_id}/cancel
+POST /api/v1/executions/{execution_id}/retry
+GET  /api/v1/executions/{execution_id}/events
 ```
 
 Example execution request:

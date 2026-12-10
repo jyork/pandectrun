@@ -1,12 +1,16 @@
-// Command pandectrun initializes the configured application dependencies.
+// Command pandectrun runs the configured HTTP service.
 package main
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"log"
+	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 
+	"github.com/jyork/pandectrun/internal/api/rest"
 	"github.com/jyork/pandectrun/internal/app"
 	"github.com/jyork/pandectrun/internal/config"
 )
@@ -18,19 +22,48 @@ func main() {
 	}
 }
 
-// run checks application startup and releases resources before returning.
-// A long-running service will be introduced with the application API.
+// run initializes the application and serves HTTP until shutdown or failure.
 func run() error {
 	cfg, err := config.Load()
 	if err != nil {
 		return err
 	}
-	application, err := app.New(context.Background(), cfg)
+	httpCfg, err := config.LoadHTTP()
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	application, err := app.New(ctx, cfg)
 	if err != nil {
 		return err
 	}
 	defer application.Close()
-
-	fmt.Printf("PandectRun initialized with %s repository\n", cfg.Repository)
-	return nil
+	api := rest.New(app.NewWorkflowService(application.Workflows), httpCfg.MaxBodyBytes)
+	server := &http.Server{
+		Addr: httpCfg.Address, Handler: api.Handler(),
+		ReadTimeout: httpCfg.ReadTimeout, ReadHeaderTimeout: httpCfg.ReadTimeout,
+		WriteTimeout: httpCfg.WriteTimeout, IdleTimeout: httpCfg.IdleTimeout,
+	}
+	result := make(chan error, 1)
+	go func() {
+		result <- server.ListenAndServe()
+	}()
+	log.Printf("PandectRun HTTP service listening on %s", httpCfg.Address)
+	select {
+	case err := <-result:
+		return err
+	case <-ctx.Done():
+		api.SetReady(false)
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), httpCfg.ShutdownTimeout)
+		defer cancel()
+		if err := server.Shutdown(shutdownCtx); err != nil {
+			_ = server.Close()
+			return err
+		}
+		if err := <-result; !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+		return nil
+	}
 }
