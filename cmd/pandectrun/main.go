@@ -54,6 +54,8 @@ func run() error {
 	case err := <-result:
 		return err
 	case <-ctx.Done():
+		// Restore default signal handling so a second interrupt can force exit.
+		stop()
 		api.SetReady(false)
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), httpCfg.ShutdownTimeout)
 		defer cancel()
