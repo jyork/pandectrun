@@ -6,7 +6,7 @@ import "fmt"
 // before the scheduler attempts to execute it.
 //
 // Validation establishes the invariants the execution engine relies on:
-//   - the workflow has a non-empty ID and a positive version;
+//   - the workflow has a valid workflow ID and a positive version;
 //   - the workflow contains at least one step;
 //   - every step has a non-empty ID and type;
 //   - step IDs are unique within the workflow;
@@ -35,8 +35,8 @@ import "fmt"
 //   - error: nil when def satisfies the structural invariants; otherwise an
 //     error describing the first invalid condition encountered.
 func ValidateWorkflow(def WorkflowDefinition) error {
-	if def.ID == "" {
-		return fmt.Errorf("workflow id is required")
+	if err := ValidateWorkflowID(def.ID); err != nil {
+		return err
 	}
 	if def.Version <= 0 {
 		return fmt.Errorf("workflow version must be positive")

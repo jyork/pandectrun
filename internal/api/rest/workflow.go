@@ -8,15 +8,9 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
-	"strings"
 
 	"github.com/jyork/pandectrun/internal/engine"
 )
-
-// validID restricts HTTP-addressable IDs to nonempty single path segments.
-func validID(id string) bool {
-	return id != "" && id != "." && id != ".." && !strings.ContainsAny(id, "/\\\x00")
-}
 
 func (a *API) create(w http.ResponseWriter, r *http.Request) {
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
@@ -38,8 +32,8 @@ func (a *API) create(w http.ResponseWriter, r *http.Request) {
 		decodeError(w, err)
 		return
 	}
-	if !validID(def.ID) {
-		writeError(w, http.StatusUnprocessableEntity, "invalid_workflow", "Workflow ID must be a single path segment.")
+	if err := engine.ValidateWorkflowID(def.ID); err != nil {
+		writeError(w, http.StatusUnprocessableEntity, "invalid_workflow", "Workflow ID must contain 1 to 128 ASCII letters, digits, hyphens or underscores and start with a letter or digit.")
 		return
 	}
 	if err := a.workflows.Create(r.Context(), def); err != nil {
@@ -69,7 +63,12 @@ func (a *API) list(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) latest(w http.ResponseWriter, r *http.Request) {
-	def, err := a.workflows.Latest(r.Context(), r.PathValue("id"))
+	id := r.PathValue("id")
+	if err := engine.ValidateWorkflowID(id); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_workflow_id", "Invalid workflow ID.")
+		return
+	}
+	def, err := a.workflows.Latest(r.Context(), id)
 	if err != nil {
 		repositoryError(w, err)
 		return
@@ -78,7 +77,12 @@ func (a *API) latest(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) versions(w http.ResponseWriter, r *http.Request) {
-	defs, err := a.workflows.Versions(r.Context(), r.PathValue("id"))
+	id := r.PathValue("id")
+	if err := engine.ValidateWorkflowID(id); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_workflow_id", "Invalid workflow ID.")
+		return
+	}
+	defs, err := a.workflows.Versions(r.Context(), id)
 	if err != nil {
 		repositoryError(w, err)
 		return
@@ -87,12 +91,17 @@ func (a *API) versions(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) get(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if err := engine.ValidateWorkflowID(id); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_workflow_id", "Invalid workflow ID.")
+		return
+	}
 	version, err := strconv.ParseInt(r.PathValue("version"), 10, 32)
 	if err != nil || version <= 0 {
 		writeError(w, http.StatusBadRequest, "invalid_version", "Version must be a positive 32-bit integer.")
 		return
 	}
-	def, err := a.workflows.Get(r.Context(), r.PathValue("id"), int(version))
+	def, err := a.workflows.Get(r.Context(), id, int(version))
 	if err != nil {
 		repositoryError(w, err)
 		return

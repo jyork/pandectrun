@@ -16,7 +16,26 @@ PostgreSQL deployments must apply migrations 000001 and 000002 first.
 | GET | /api/v1/workflows/{id}/versions/{version} | Exact version |
 
 POST accepts application/json using WorkflowDefinition fields. Versions are
-caller-assigned. IDs created through HTTP must be single path segments.
+caller-assigned. Workflow IDs are case-sensitive and must match `^[A-Za-z0-9][A-Za-z0-9_-]{0,127}# REST API foundation
+
+Run go run ./cmd/pandectrun to start the service. The default address is
+127.0.0.1:8080. Until authentication is implemented, only literal loopback
+IP addresses are accepted. Do not expose this unauthenticated API via a proxy.
+PostgreSQL deployments must apply migrations 000001 and 000002 first.
+
+| Method | Path | Result |
+| --- | --- | --- |
+| GET | /health/live | Process liveness |
+| GET | /health/ready | Readiness, including persistence connectivity |
+| POST | /api/v1/workflows | Create immutable version; 201 and Location |
+| GET | /api/v1/workflows | Latest definitions |
+| GET | /api/v1/workflows/{id} | Latest version |
+| GET | /api/v1/workflows/{id}/versions | All versions, ascending |
+| GET | /api/v1/workflows/{id}/versions/{version} | Exact version |
+
+POST accepts application/json using WorkflowDefinition fields. Versions are
+caller-assigned. .
+Invalid IDs in request paths return 400; invalid definition IDs return 422.
 Retry durations are integer nanoseconds. Lists are unpaginated JSON arrays;
 unknown IDs return an empty version list. Unknown fields and trailing JSON
 are rejected. Errors use {"error":{"code":"...","message":"..."}}.
