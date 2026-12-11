@@ -39,7 +39,7 @@ func run() error {
 		return err
 	}
 	defer application.Close()
-	api := rest.New(app.NewWorkflowService(application.Workflows), httpCfg.MaxBodyBytes)
+	api := rest.New(app.NewWorkflowService(application.Workflows), httpCfg.MaxBodyBytes, application.Ready)
 	server := &http.Server{
 		Addr: httpCfg.Address, Handler: api.Handler(),
 		ReadTimeout: httpCfg.ReadTimeout, ReadHeaderTimeout: httpCfg.ReadTimeout,

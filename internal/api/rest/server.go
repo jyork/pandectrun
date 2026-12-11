@@ -13,13 +13,14 @@ import (
 // API holds transport dependencies and the service readiness state.
 type API struct {
 	workflows    *app.WorkflowService
+	checkReady func(context.Context) error
 	maxBodyBytes int64
 	ready        atomic.Bool
 }
 
-// New returns an HTTP API using workflows and a positive request body limit.
-func New(workflows *app.WorkflowService, maxBodyBytes int64) *API {
-	a := &API{workflows: workflows, maxBodyBytes: maxBodyBytes}
+// New returns an HTTP API using workflows, a positive request body limit, and a readiness callback.
+func New(workflows *app.WorkflowService, maxBodyBytes int64, checkReady func(context.Context) error) *API {
+	a := &API{workflows: workflows, maxBodyBytes: maxBodyBytes, checkReady: checkReady}
 	a.ready.Store(true)
 	return a
 }
@@ -71,10 +72,10 @@ func (a *API) readiness(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "not_ready", "Service is not ready.")
 		return
 	}
-	// Probe the definition repository, including schema availability.
+	// Check persistence connectivity without loading workflow definitions.
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 	defer cancel()
-	if _, err := a.workflows.List(ctx); err != nil {
+	if err := a.checkReady(ctx); err != nil {
 		writeError(w, http.StatusServiceUnavailable, "not_ready", "Service is not ready.")
 		return
 	}

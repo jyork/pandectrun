@@ -8,7 +8,7 @@ PostgreSQL deployments must apply migrations 000001 and 000002 first.
 | Method | Path | Result |
 | --- | --- | --- |
 | GET | /health/live | Process liveness |
-| GET | /health/ready | Readiness, including definition repository read |
+| GET | /health/ready | Readiness, including persistence connectivity |
 | POST | /api/v1/workflows | Create immutable version; 201 and Location |
 | GET | /api/v1/workflows | Latest definitions |
 | GET | /api/v1/workflows/{id} | Latest version |
@@ -34,7 +34,8 @@ unready: 503. ServeMux canonical path redirects retain standard Go behavior.
 | PANDECTRUN_HTTP_MAX_BODY_BYTES | 1048576 |
 
 SIGINT and SIGTERM initiate graceful shutdown; expiration forces connection
-closure. Readiness currently reads the definition list with a two-second
-deadline, not a dedicated lightweight database probe. Execution endpoints,
+closure. Readiness checks persistence connectivity with a two-second deadline.
+PostgreSQL uses pool.Ping; memory checks context cancellation. Readiness does
+not validate schema availability. Startup schema version validation is deferred. Execution endpoints,
 authentication, TLS termination, pagination and durable execution ownership
 are deferred.

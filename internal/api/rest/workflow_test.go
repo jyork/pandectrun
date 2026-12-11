@@ -1,6 +1,8 @@
 package rest
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -12,7 +14,9 @@ import (
 
 // TestWorkflowRoutes verifies creation, retrieval, ordering and transport errors.
 func TestWorkflowRoutes(t *testing.T) {
-	api := New(app.NewWorkflowService(memory.NewWorkflowDefinitionRepository()), 1024)
+	api := New(app.NewWorkflowService(memory.NewWorkflowDefinitionRepository()), 1024, func(ctx context.Context) error {
+		return ctx.Err()
+	})
 	handler := api.Handler()
 	body := `{"id":"example","version":1,"steps":[{"id":"a","type":"test"}]}`
 	for _, tc := range []struct {
@@ -57,5 +61,27 @@ func TestWorkflowRoutes(t *testing.T) {
 	handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/health/ready", nil))
 	if w.Code != http.StatusServiceUnavailable {
 		t.Fatal("expected unavailable readiness")
+	}
+}
+
+// TestReadinessFailure verifies that an unavailable dependency produces a
+// sanitized 503 response while liveness remains unaffected.
+func TestReadinessFailure(t *testing.T) {
+	api := New(app.NewWorkflowService(memory.NewWorkflowDefinitionRepository()), 1024, func(ctx context.Context) error {
+		if _, ok := ctx.Deadline(); !ok {
+			t.Error("readiness check must have a deadline")
+		}
+		return errors.New("private database error")
+	})
+	handler := api.Handler()
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/health/ready", nil))
+	if w.Code != http.StatusServiceUnavailable || strings.Contains(w.Body.String(), "private database error") {
+		t.Fatalf("unexpected readiness response: %d %s", w.Code, w.Body.String())
+	}
+	w = httptest.NewRecorder()
+	handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/health/live", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("unexpected liveness status: %d", w.Code)
 	}
 }
