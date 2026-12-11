@@ -767,3 +767,9 @@ func cloneRawMessage(value json.RawMessage) json.RawMessage {
 	copy(copyValue, value)
 	return copyValue
 }
+
+// Ping returns nil when the in-memory adapter is available, or the context
+// error if ctx has been cancelled or its deadline exceeded.
+func (r *ExecutionRepository) Ping(ctx context.Context) error {
+	return ctx.Err()
+}

@@ -31,3 +31,11 @@ A later API/service integration must establish persisted-definition execution
 and a migration/backfill policy before enforcing those references. No existing
 execution data is rewritten. Definition immutability is enforced by the
 repository API, not by database triggers.
+
+## Workflow identifiers
+
+Workflow IDs are case-sensitive, 1 to 128 ASCII characters, begin with a letter
+or digit, and otherwise contain only letters, digits, hyphens and underscores.
+Engine validation and repository creation enforce this contract. Existing
+stored definitions are not migrated; IDs outside this format cannot be addressed
+through the REST API. Step identifiers are unchanged.
