@@ -75,3 +75,9 @@ func (r *ExecutionRepository) Close() {
 		r.pool.Close()
 	}
 }
+
+// Ping checks pool and database connectivity using ctx for cancellation.
+// It returns nil on success or an error if connectivity cannot be verified.
+func (r *ExecutionRepository) Ping(ctx context.Context) error {
+	return r.pool.Ping(ctx)
+}

@@ -11,6 +11,11 @@ import (
 	"github.com/jyork/pandectrun/internal/persistence/postgres"
 )
 
+// HealthChecker checks the availability of an application dependency.
+type HealthChecker interface {
+	Ping(ctx context.Context) error
+}
+
 // Application holds the selected execution repository, step registry and
 // scheduler. The application coordinates cleanup without managing adapter resources.
 type Application struct {
@@ -19,6 +24,7 @@ type Application struct {
 	Registry   *engine.Registry
 	Scheduler  *engine.Scheduler
 
+	health    HealthChecker
 	cleanup   func()
 	closeOnce sync.Once
 }
@@ -46,7 +52,9 @@ func New(ctx context.Context, cfg config.Config) (*Application, error) {
 	a := &Application{Registry: engine.NewRegistry()}
 	switch cfg.Repository {
 	case config.RepositoryMemory:
-		a.Repository = memory.NewExecutionRepository()
+		repository := memory.NewExecutionRepository()
+		a.Repository = repository
+		a.health = repository
 		a.Workflows = memory.NewWorkflowDefinitionRepository()
 	case config.RepositoryPostgres:
 		repository, err := postgres.Open(ctx, cfg.PostgresDSN, cfg.PostgresPasswordFile)
@@ -54,6 +62,7 @@ func New(ctx context.Context, cfg config.Config) (*Application, error) {
 			return nil, err
 		}
 		a.Repository = repository
+		a.health = repository
 		a.Workflows = repository.WorkflowDefinitions()
 		a.cleanup = repository.Close
 	}
@@ -69,4 +78,10 @@ func (a *Application) Close() {
 			a.cleanup()
 		}
 	})
+}
+
+// Ready checks the selected persistence adapter using ctx for cancellation
+// and returns nil when it is available, or an error otherwise.
+func (a *Application) Ready(ctx context.Context) error {
+	return a.health.Ping(ctx)
 }

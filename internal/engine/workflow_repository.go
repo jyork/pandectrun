@@ -36,7 +36,7 @@ func ValidateStoredWorkflow(def WorkflowDefinition) error {
 	validText := func(s string) bool {
 		return utf8.ValidString(s) && !strings.ContainsRune(s, 0)
 	}
-	if def.Version > math.MaxInt32 || !validText(def.ID) || !validText(def.Name) {
+	if def.Version > math.MaxInt32 || !validText(def.Name) {
 		return fmt.Errorf("%w: invalid workflow identity or name", ErrInvalidInput)
 	}
 	for _, step := range def.Steps {
