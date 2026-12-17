@@ -16,13 +16,15 @@ type HealthChecker interface {
 	Ping(ctx context.Context) error
 }
 
-// Application holds the selected execution repository, step registry and
-// scheduler. The application coordinates cleanup without managing adapter resources.
+// Application holds the selected repositories, step registry, scheduler,
+// and execution service. The application coordinates cleanup without
+// managing adapter resources.
 type Application struct {
 	Repository engine.ExecutionRepository
 	Workflows  engine.WorkflowDefinitionRepository
 	Registry   *engine.Registry
 	Scheduler  *engine.Scheduler
+	Executions *ExecutionService
 
 	health    HealthChecker
 	cleanup   func()
@@ -30,7 +32,8 @@ type Application struct {
 }
 
 // New validates cfg, initializes the selected repository, and constructs the
-// scheduler. PostgreSQL startup checks connectivity but does not run migrations.
+// scheduler and execution service. PostgreSQL startup checks connectivity but
+// does not run migrations.
 //
 // Parameters:
 //   - ctx: parent context for startup operations.
@@ -67,11 +70,12 @@ func New(ctx context.Context, cfg config.Config) (*Application, error) {
 		a.cleanup = repository.Close
 	}
 	a.Scheduler = engine.NewScheduler(a.Registry, a.Repository)
+	a.Executions = NewExecutionService(a.Workflows, a.Repository, a.Scheduler)
 	return a, nil
 }
 
 // Close releases application-owned resources. Repeated calls are safe.
-// Callers must finish outstanding repository operations before closing.
+// Callers must drain Executions and finish other repository operations before closing.
 func (a *Application) Close() {
 	a.closeOnce.Do(func() {
 		if a.cleanup != nil {

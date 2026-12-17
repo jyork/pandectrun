@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/cinar/resile"
 )
@@ -44,16 +45,37 @@ func NewScheduler(registry *Registry, repository ExecutionRepository) *Scheduler
 //   - error: nil when the workflow completes successfully; otherwise the
 //     validation, repository, cancellation, or step error that stopped execution.
 func (s *Scheduler) Execute(ctx context.Context, def WorkflowDefinition, input json.RawMessage) (ExecutionID, error) {
-	if err := ValidateWorkflow(def); err != nil {
+	executionID, err := s.CreateExecution(ctx, def, input)
+	if err != nil {
 		return "", err
 	}
-	if s.registry == nil {
-		return "", fmt.Errorf("step registry is required")
-	}
-	if s.repository == nil {
-		return "", fmt.Errorf("execution repository is required")
-	}
+	return executionID, s.Run(ctx, executionID, def)
+}
 
+// CreateExecution validates the definition and persists a pending execution.
+// It does not start any work.
+//
+// Parameters:
+//   - ctx: controls the creation operation.
+//   - def: workflow definition whose identity is recorded.
+//   - input: JSON input to persist with the execution.
+//
+// Returns:
+//   - ExecutionID: the assigned ID, or an empty ID on failure.
+//   - error: validation or repository error, or nil on success.
+func (s *Scheduler) CreateExecution(ctx context.Context, def WorkflowDefinition, input json.RawMessage) (ExecutionID, error) {
+	if err := ValidateWorkflow(def); err != nil {
+		return "", fmt.Errorf("%w: %v", ErrInvalidInput, err)
+	}
+	if s.registry == nil || s.repository == nil {
+		return "", fmt.Errorf("scheduler dependencies are required")
+	}
+	if input != nil && !json.Valid(input) {
+		return "", fmt.Errorf("%w: invalid execution input JSON", ErrInvalidInput)
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	executionID, err := s.repository.CreateExecution(ctx, NewExecution{
 		WorkflowID:      def.ID,
 		WorkflowVersion: def.Version,
@@ -61,6 +83,48 @@ func (s *Scheduler) Execute(ctx context.Context, def WorkflowDefinition, input j
 	})
 	if err != nil {
 		return "", fmt.Errorf("create execution: %w", err)
+	}
+	return executionID, nil
+}
+
+// Run processes a newly created pending execution. It does not create a new
+// execution, retry a previously started execution or recover an interrupted one.
+// The pending-to-running transition must succeed before any steps are created.
+// The caller must own the execution; this is not a distributed lease.
+//
+// Parameters:
+//   - ctx: controls cancellation and deadlines for the work.
+//   - executionID: identifies the execution created for this invocation.
+//   - def: the definition matching the recorded workflow ID and version.
+//
+// Returns:
+//   - error: nil on completion; otherwise the validation, lifecycle, step,
+//     cancellation or repository error that stopped execution.
+func (s *Scheduler) Run(ctx context.Context, executionID ExecutionID, def WorkflowDefinition) (runErr error) {
+	if err := ValidateWorkflow(def); err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalidInput, err)
+	}
+	if s.registry == nil || s.repository == nil {
+		return fmt.Errorf("scheduler dependencies are required")
+	}
+
+	// Claim the execution independently of work cancellation so that a
+	// cancellation arriving before the goroutine starts can be finalized.
+	execution, err := s.claimExecution(ctx, executionID, def)
+	if err != nil {
+		return err
+	}
+
+	// The work context may be cancelled during any repository call or
+	// retry wait. Re-read persisted state using a bounded cleanup context.
+	defer func() {
+		if runErr != nil && (ctx.Err() != nil || errors.Is(runErr, context.Canceled)) {
+			runErr = errors.Join(runErr, s.finishCancellation(ctx, executionID))
+		}
+	}()
+
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 
 	stepIDs := make(map[string]StepExecutionID, len(def.Steps))
@@ -71,53 +135,36 @@ func (s *Scheduler) Execute(ctx context.Context, def WorkflowDefinition, input j
 			StepID:      step.ID,
 		})
 		if createErr != nil {
-			return executionID, fmt.Errorf("create step %q: %w", step.ID, createErr)
+			return fmt.Errorf("create step %q: %w", step.ID, createErr)
 		}
 		stepIDs[step.ID] = stepID
 		statuses[step.ID] = StepPending
 	}
 
-	if err := s.repository.StartExecution(ctx, executionID); err != nil {
-		return executionID, fmt.Errorf("start execution: %w", err)
-	}
-
 	workflowContext := WorkflowContext{
-		Input: cloneRawMessage(input),
+		Input: cloneRawMessage(execution.Input),
 		Steps: make(map[string]json.RawMessage, len(def.Steps)),
 	}
 
 	completed := 0
 	for completed < len(def.Steps) {
 		if err := ctx.Err(); err != nil {
-			execErr := ExecutionError{Kind: ErrorCancelled, Message: err.Error()}
-			_ = s.repository.FailExecution(context.Background(), executionID, execErr)
-			return executionID, err
+			return err
 		}
 
 		execution, err := s.repository.GetExecution(ctx, executionID)
 		if err != nil {
-			return executionID, fmt.Errorf("load execution: %w", err)
+			return fmt.Errorf("load execution: %w", err)
 		}
 		if execution.Status == ExecutionCancelRequested {
-			for stepID, status := range statuses {
-				if status == StepPending {
-					if cancelErr := s.repository.CancelStep(ctx, stepIDs[stepID]); cancelErr != nil {
-						return executionID, fmt.Errorf("cancel step %q: %w", stepID, cancelErr)
-					}
-					statuses[stepID] = StepCancelled
-				}
-			}
-			if err := s.repository.CompleteCancellation(ctx, executionID); err != nil {
-				return executionID, fmt.Errorf("complete cancellation: %w", err)
-			}
-			return executionID, context.Canceled
+			return context.Canceled
 		}
 
 		runnable := RunnableSteps(def, statuses)
 		if len(runnable) == 0 {
 			err := fmt.Errorf("workflow has no runnable steps before completion")
 			_ = s.repository.FailExecution(ctx, executionID, ExecutionError{Kind: ErrorTerminal, Message: err.Error()})
-			return executionID, err
+			return err
 		}
 
 		// v1 intentionally runs one eligible step at a time. RunnableSteps
@@ -127,30 +174,33 @@ func (s *Scheduler) Execute(ctx context.Context, def WorkflowDefinition, input j
 		if !ok {
 			err := fmt.Errorf("step type %q is not registered", stepDef.Type)
 			_ = s.repository.FailExecution(ctx, executionID, ExecutionError{Kind: ErrorTerminal, Message: err.Error()})
-			return executionID, err
+			return err
 		}
 
 		stepExecutionID := stepIDs[stepDef.ID]
 		if err := s.repository.StartStep(ctx, stepExecutionID); err != nil {
-			return executionID, fmt.Errorf("start step %q: %w", stepDef.ID, err)
+			return fmt.Errorf("start step %q: %w", stepDef.ID, err)
 		}
 		statuses[stepDef.ID] = StepRunning
 
 		result, stepErr := s.executeStep(ctx, executionID, stepExecutionID, stepDef, implementation, workflowContext)
 		if stepErr != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
 			execErr := ExecutionError{Kind: ErrorTerminal, Message: stepErr.Error()}
 			if err := s.repository.FailStep(ctx, stepExecutionID, execErr); err != nil {
-				return executionID, fmt.Errorf("fail step %q: %w", stepDef.ID, err)
+				return fmt.Errorf("fail step %q: %w", stepDef.ID, err)
 			}
 			statuses[stepDef.ID] = StepFailed
 			if err := s.repository.FailExecution(ctx, executionID, execErr); err != nil {
-				return executionID, fmt.Errorf("fail execution after step %q: %w", stepDef.ID, err)
+				return fmt.Errorf("fail execution after step %q: %w", stepDef.ID, err)
 			}
-			return executionID, fmt.Errorf("step %q failed: %w", stepDef.ID, stepErr)
+			return fmt.Errorf("step %q failed: %w", stepDef.ID, stepErr)
 		}
 
 		if err := s.repository.CompleteStep(ctx, stepExecutionID, result.Output); err != nil {
-			return executionID, fmt.Errorf("complete step %q: %w", stepDef.ID, err)
+			return fmt.Errorf("complete step %q: %w", stepDef.ID, err)
 		}
 
 		workflowContext.Steps[stepDef.ID] = cloneRawMessage(result.Output)
@@ -159,9 +209,90 @@ func (s *Scheduler) Execute(ctx context.Context, def WorkflowDefinition, input j
 	}
 
 	if err := s.repository.CompleteExecution(ctx, executionID, nil); err != nil {
-		return executionID, fmt.Errorf("complete execution: %w", err)
+		return fmt.Errorf("complete execution: %w", err)
 	}
-	return executionID, nil
+	return nil
+}
+
+const cancellationCleanupTimeout = 5 * time.Second
+
+// claimExecution verifies the recorded identity and acquires the pending
+// execution. A cancellation request that wins the start race is finalized
+// without invoking any steps.
+func (s *Scheduler) claimExecution(ctx context.Context, id ExecutionID, def WorkflowDefinition) (Execution, error) {
+	claimCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cancellationCleanupTimeout)
+	defer cancel()
+
+	execution, err := s.repository.GetExecution(claimCtx, id)
+	if err != nil {
+		return Execution{}, fmt.Errorf("load execution: %w", err)
+	}
+	if execution.WorkflowID != def.ID || execution.WorkflowVersion != def.Version {
+		return Execution{}, fmt.Errorf("%w: execution workflow identity does not match definition", ErrInvalidInput)
+	}
+	if execution.Status == ExecutionCancelRequested && execution.StartedAt == nil {
+		return Execution{}, errors.Join(context.Canceled, s.finishCancellation(ctx, id))
+	}
+	if execution.Status != ExecutionPending {
+		return Execution{}, ErrInvalidTransition
+	}
+	if err := s.repository.StartExecution(claimCtx, id); err != nil {
+		if errors.Is(err, ErrInvalidTransition) {
+			current, getErr := s.repository.GetExecution(claimCtx, id)
+			if getErr == nil && current.Status == ExecutionCancelRequested && current.StartedAt == nil {
+				return Execution{}, errors.Join(context.Canceled, s.finishCancellation(ctx, id))
+			}
+		}
+		return Execution{}, fmt.Errorf("start execution: %w", err)
+	}
+	return execution, nil
+}
+
+// finishCancellation records cancellation intent if necessary and terminates
+// unfinished attempts and steps before completing the parent execution.
+// Completed and failed records are not overwritten.
+func (s *Scheduler) finishCancellation(ctx context.Context, id ExecutionID) error {
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cancellationCleanupTimeout)
+	defer cancel()
+
+	execution, err := s.repository.GetExecution(cleanupCtx, id)
+	if err != nil {
+		return fmt.Errorf("load execution for cancellation: %w", err)
+	}
+	switch execution.Status {
+	case ExecutionCompleted, ExecutionFailed, ExecutionCancelled:
+		return nil
+	}
+	if err := s.repository.RequestCancellation(cleanupCtx, id); err != nil {
+		return fmt.Errorf("request cancellation: %w", err)
+	}
+	steps, err := s.repository.ListStepExecutions(cleanupCtx, id)
+	if err != nil {
+		return fmt.Errorf("list steps for cancellation: %w", err)
+	}
+	for _, step := range steps {
+		if step.Status != StepPending && step.Status != StepRunning {
+			continue
+		}
+		attempts, err := s.repository.ListStepAttempts(cleanupCtx, step.ID)
+		if err != nil {
+			return fmt.Errorf("list attempts for cancellation: %w", err)
+		}
+		for _, attempt := range attempts {
+			if attempt.Status == StepAttemptRunning {
+				if err := s.repository.CancelStepAttempt(cleanupCtx, attempt.ID); err != nil {
+					return fmt.Errorf("cancel attempt: %w", err)
+				}
+			}
+		}
+		if err := s.repository.CancelStep(cleanupCtx, step.ID); err != nil {
+			return fmt.Errorf("cancel step: %w", err)
+		}
+	}
+	if err := s.repository.CompleteCancellation(cleanupCtx, id); err != nil {
+		return fmt.Errorf("complete cancellation: %w", err)
+	}
+	return nil
 }
 
 // executeStep runs one logical step and persists every invocation as a distinct
@@ -196,6 +327,9 @@ func (s *Scheduler) executeStep(
 	attemptNumber := uint(0)
 	var lastStepErr error
 	action := func(attemptCtx context.Context) (StepResult, error) {
+		if err := attemptCtx.Err(); err != nil {
+			return StepResult{}, Permanent(err)
+		}
 		attemptNumber++
 
 		attemptID, err := s.repository.CreateStepAttempt(attemptCtx, NewStepAttempt{
@@ -206,6 +340,9 @@ func (s *Scheduler) executeStep(
 			return StepResult{}, fmt.Errorf("create attempt for step %q: %w", stepDef.ID, err)
 		}
 
+		if err := attemptCtx.Err(); err != nil {
+			return StepResult{}, Permanent(err)
+		}
 		result, stepErr := implementation.Execute(attemptCtx, StepInput{
 			ExecutionID: executionID,
 			Step:        stepDef,
@@ -220,11 +357,8 @@ func (s *Scheduler) executeStep(
 
 		lastStepErr = stepErr
 
-		if errors.Is(attemptCtx.Err(), context.Canceled) {
-			if err := s.repository.CancelStepAttempt(context.Background(), attemptID); err != nil {
-				return StepResult{}, fmt.Errorf("cancel attempt for step %q: %w", stepDef.ID, err)
-			}
-			return StepResult{}, stepErr
+		if err := attemptCtx.Err(); err != nil {
+			return StepResult{}, Permanent(err)
 		}
 
 		retryable := s.isRetryable(stepDef.Retry, implementation, stepErr)
