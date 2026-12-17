@@ -3,6 +3,7 @@ package engine_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"testing"
@@ -312,5 +313,73 @@ func TestSchedulerUsesStepRetryClassifier(t *testing.T) {
 	}
 	if implementation.attempts != 1 {
 		t.Fatalf("step attempts = %d, want classifier to stop after 1", implementation.attempts)
+	}
+}
+
+// TestSchedulerRunsCreatedExecution verifies separate creation and processing,
+// rejects a mismatched definition and prevents re-running a completed execution.
+func TestSchedulerRunsCreatedExecution(t *testing.T) {
+	ctx := context.Background()
+	var order []string
+	registry := engine.NewRegistry()
+	if err := registry.Register("record", recordingStep{order: &order}); err != nil {
+		t.Fatal(err)
+	}
+	repo := memory.NewExecutionRepository()
+	scheduler := engine.NewScheduler(registry, repo)
+	def := engine.WorkflowDefinition{ID: "wf", Version: 1, Steps: []engine.StepDefinition{{ID: "first", Type: "record"}}}
+	id, err := scheduler.CreateExecution(ctx, def, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	execution, err := repo.GetExecution(ctx, id)
+	if err != nil || execution.Status != engine.ExecutionPending {
+		t.Fatalf("unexpected execution: %+v, %v", execution, err)
+	}
+	mismatched := def
+	mismatched.Version++
+	if err := scheduler.Run(ctx, id, mismatched); !errors.Is(err, engine.ErrInvalidInput) {
+		t.Fatalf("Run() with wrong version = %v", err)
+	}
+	if err := scheduler.Run(ctx, id, def); err != nil {
+		t.Fatal(err)
+	}
+	if err := scheduler.Run(ctx, id, def); !errors.Is(err, engine.ErrInvalidTransition) {
+		t.Fatalf("repeated Run() = %v", err)
+	}
+	if !reflect.DeepEqual(order, []string{"first"}) {
+		t.Fatalf("unexpected step invocations: %v", order)
+	}
+}
+
+// TestSchedulerCancellationBeforeRun verifies that cancellation that wins the
+// start race is finalized without creating a logical step or attempt.
+func TestSchedulerCancellationBeforeRun(t *testing.T) {
+	ctx := context.Background()
+	var order []string
+	registry := engine.NewRegistry()
+	if err := registry.Register("record", recordingStep{order: &order}); err != nil {
+		t.Fatal(err)
+	}
+	repo := memory.NewExecutionRepository()
+	scheduler := engine.NewScheduler(registry, repo)
+	def := engine.WorkflowDefinition{ID: "wf", Version: 1, Steps: []engine.StepDefinition{{ID: "first", Type: "record"}}}
+	id, err := scheduler.CreateExecution(ctx, def, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.RequestCancellation(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := scheduler.Run(ctx, id, def); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Run() = %v, want cancellation", err)
+	}
+	execution, err := repo.GetExecution(ctx, id)
+	if err != nil || execution.Status != engine.ExecutionCancelled || execution.StartedAt != nil {
+		t.Fatalf("unexpected execution: %+v, %v", execution, err)
+	}
+	steps, err := repo.ListStepExecutions(ctx, id)
+	if err != nil || len(steps) != 0 || len(order) != 0 {
+		t.Fatalf("cancelled execution started work: %+v, %v", steps, err)
 	}
 }

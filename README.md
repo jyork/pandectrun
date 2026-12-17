@@ -12,22 +12,25 @@ The goal is not to build another AI chatbot. PandectRun explores the infrastruct
 
 ## Current Capabilities
 
-PandectRun currently provides a Go execution engine and persistence layer. It
-is a development-stage project, not yet a standalone workflow service.
+PandectRun currently provides a Go execution engine, persistence layer, and
+loopback HTTP service. It remains a development-stage project.
 
 - Directed acyclic graph (DAG) validation and sequential dependency-aware execution.
 - Step registration, accumulated execution context, and structured JSON results.
 - Execution, step, and attempt lifecycle management, including cancellation.
 - Resile-backed retries with configurable policies and retryable versus terminal errors.
 - Execution history and lifecycle events.
+- Immutable, versioned workflow definitions in both persistence adapters.
+- HTTP workflow definition endpoints and liveness/readiness checks.
+- Asynchronous execution service with persisted version selection and local cancellation.
 - Interchangeable in-memory and PostgreSQL execution repositories.
 - PostgreSQL schema migrations, local Docker Compose environment, and shared repository contract tests.
 - GitHub Actions testing with the Go race detector and a PostgreSQL service.
 
 The PostgreSQL adapter implements all execution repository methods. Both adapters enforce the same creation constraints. Expanded scheduler and
 reconnection integration tests are included; these tests have passed. Automatic crash recovery,
-distributed scheduling, persistent workflow definitions, HTTP APIs, and AI
-provider integrations are not yet implemented.
+distributed scheduling, execution HTTP endpoints, and AI provider integrations
+are not yet implemented.
 
 ## Project Goals
 
@@ -153,7 +156,7 @@ Each step receives the accumulated execution context and contributes structured 
 
 Run `go run ./cmd/pandectrun` to start the loopback HTTP service at `127.0.0.1:8080`.
 
-Workflow definition endpoints and health checks are implemented in the [REST API foundation](docs/rest-api.md). Execution endpoints remain proposed. The API uses the /api/v1 prefix.
+Workflow definition endpoints and health checks are implemented in the [REST API foundation](docs/rest-api.md). The [execution service](docs/execution-service.md) supports starting, inspecting and cancelling executions from Go; execution HTTP endpoints remain proposed. The API uses the /api/v1 prefix.
 
 ```text
 POST /api/v1/workflows
@@ -250,7 +253,8 @@ pandectrun/
 ├── cmd/pandectrun/          # Application startup command
 ├── docs/                    # Architecture and execution design
 ├── internal/
-│   ├── app/                 # Dependency composition and resource ownership
+│   ├── api/rest/            # HTTP workflow definition endpoints and health checks
+│   ├── app/                 # Application services and resource ownership
 │   ├── config/              # Environment configuration
 │   ├── engine/              # Workflow validation, scheduler, models and repository contracts
 │   └── persistence/
@@ -329,9 +333,9 @@ See [workflow persistence](docs/workflow-persistence.md) for versioning and sche
 
 ## Application Configuration
 
-The startup command initializes the configured repository, registry, and
-scheduler, reports successful initialization, and exits. It is not yet a
-long-running service.
+The startup command initializes the configured repositories, registry,
+scheduler and execution service, then serves the HTTP API until shutdown.
+See [REST API configuration](docs/rest-api.md) for HTTP settings.
 
 | Environment variable | Default | Purpose |
 | --- | --- | --- |
@@ -379,13 +383,17 @@ PANDECTRUN_POSTGRES_TEST_DSN='postgresql://pandectrun@localhost:5432/pandectrun_
 - [x] Complete PostgreSQL scheduler and reconnection integration verification
 - [x] Application configuration and repository selection
 - [x] File-based database credential configuration
-- [x] Persistent workflow definitions (verification pending)
-- [ ] REST API
+- [x] Persistent workflow definitions
+- [x] REST API foundation and workflow definition endpoints
+- [x] Local asynchronous execution service
+- [ ] Execution REST API endpoints
 
 ### Phase 2 — Production Behavior
 
 - [x] Resile-backed retry policies
 - [x] Cancellation and execution event history
+- [ ] Replace environment variables as the primary configuration mechanism with structured file-based configuration
+- [ ] Authentication and authorization
 - [ ] Request idempotency and timeout policy design
 - [ ] Recovery after process failure
 - [ ] Structured logging and operational telemetry
@@ -416,9 +424,9 @@ PANDECTRUN_POSTGRES_TEST_DSN='postgresql://pandectrun@localhost:5432/pandectrun_
 ## Status
 
 PandectRun is under active development. The execution engine and repository
-implementations are the current foundation. The reference workflows, service
-APIs, AI integrations, and distributed architecture describe planned
-capabilities rather than available application features.
+implementations, workflow definition API and internal execution service form
+the current foundation. The execution HTTP API, reference workflows, AI
+integrations and distributed architecture remain planned capabilities.
 
 ## License
 

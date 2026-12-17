@@ -38,7 +38,12 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	defer application.Close()
+	closeApplication := true
+	defer func() {
+		if closeApplication {
+			application.Close()
+		}
+	}()
 	api := rest.New(app.NewWorkflowService(application.Workflows), httpCfg.MaxBodyBytes, application.Ready)
 	server := &http.Server{
 		Addr: httpCfg.Address, Handler: api.Handler(),
@@ -50,22 +55,36 @@ func run() error {
 		result <- server.ListenAndServe()
 	}()
 	log.Printf("PandectRun HTTP service listening on %s", httpCfg.Address)
+	var serveErr error
+	serverExited := false
 	select {
-	case err := <-result:
-		return err
+	case serveErr = <-result:
+		serverExited = true
 	case <-ctx.Done():
 		// Restore default signal handling so a second interrupt can force exit.
 		stop()
-		api.SetReady(false)
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), httpCfg.ShutdownTimeout)
-		defer cancel()
-		if err := server.Shutdown(shutdownCtx); err != nil {
-			_ = server.Close()
-			return err
-		}
-		if err := <-result; !errors.Is(err, http.ErrServerClosed) {
-			return err
-		}
-		return nil
 	}
+
+	api.SetReady(false)
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), httpCfg.ShutdownTimeout)
+	defer cancel()
+	if err := server.Shutdown(shutdownCtx); err != nil {
+		// Outstanding handlers may still use persistence. Process exit,
+		// rather than application cleanup, releases the resources.
+		closeApplication = false
+		return errors.Join(err, server.Close())
+	}
+	if !serverExited {
+		serveErr = <-result
+	}
+	if errors.Is(serveErr, http.ErrServerClosed) {
+		serveErr = nil
+	}
+	if err := application.Executions.Shutdown(shutdownCtx); err != nil {
+		// Accepted work did not drain before the deadline. Do not close a
+		// repository that may still be in use by the execution goroutine.
+		closeApplication = false
+		return errors.Join(serveErr, err)
+	}
+	return serveErr
 }

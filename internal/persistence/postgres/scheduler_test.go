@@ -207,3 +207,73 @@ func TestSchedulerPostgresCancellation(t *testing.T) {
 	assertExecutionEvents(t, r, id, "execution.created", "execution.started", "step.started",
 		"step.attempt_started", "execution.cancel_requested", "step.completed", "step.cancelled", "execution.cancelled")
 }
+
+// TestSchedulerPostgresActiveCancellation verifies that cancellation of a
+// running step finalizes its attempt, dependent step and parent execution even
+// when the original work context can no longer be used for database operations.
+func TestSchedulerPostgresActiveCancellation(t *testing.T) {
+	r := migratedRepository(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	workCtx, stop := context.WithCancel(ctx)
+	defer stop()
+
+	started := make(chan struct{})
+	registry := engine.NewRegistry()
+	requireSuccess(t, registry.Register("block", integrationStep(func(ctx context.Context, _ engine.StepInput) (engine.StepResult, error) {
+		close(started)
+		<-ctx.Done()
+		return engine.StepResult{}, ctx.Err()
+	})))
+	def := engine.WorkflowDefinition{ID: "cancel-active", Version: 1, Steps: []engine.StepDefinition{
+		{ID: "first", Type: "block", Retry: engine.RetryPolicy{MaxAttempts: 3}},
+		{ID: "second", Type: "block", DependsOn: []string{"first"}},
+	}}
+	scheduler := engine.NewScheduler(registry, r)
+	id, err := scheduler.CreateExecution(ctx, def, nil)
+	requireSuccess(t, err)
+	result := make(chan error, 1)
+	go func() {
+		result <- scheduler.Run(workCtx, id, def)
+	}()
+
+	select {
+	case <-started:
+	case <-ctx.Done():
+		t.Fatal("step did not start")
+	}
+	requireSuccess(t, r.RequestCancellation(ctx, id))
+	stop()
+	select {
+	case err := <-result:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("Run() = %v, want cancellation", err)
+		}
+	case <-ctx.Done():
+		t.Fatal("execution did not finalize")
+	}
+
+	execution, err := r.GetExecution(ctx, id)
+	requireSuccess(t, err)
+	if execution.Status != engine.ExecutionCancelled || execution.CompletedAt == nil {
+		t.Fatalf("unexpected execution: %+v", execution)
+	}
+	steps, err := r.ListStepExecutions(ctx, id)
+	requireSuccess(t, err)
+	if len(steps) != 2 || steps[0].Status != engine.StepCancelled || steps[1].Status != engine.StepCancelled {
+		t.Fatalf("unexpected cancelled steps: %+v", steps)
+	}
+	attempts, err := r.ListStepAttempts(ctx, steps[0].ID)
+	requireSuccess(t, err)
+	if len(attempts) != 1 || attempts[0].Status != engine.StepAttemptCancelled {
+		t.Fatalf("unexpected first step attempts: %+v", attempts)
+	}
+	attempts, err = r.ListStepAttempts(ctx, steps[1].ID)
+	requireSuccess(t, err)
+	if len(attempts) != 0 {
+		t.Fatalf("unexpected dependent step attempts: %+v", attempts)
+	}
+	assertExecutionEvents(t, r, id, "execution.created", "execution.started", "step.started",
+		"step.attempt_started", "execution.cancel_requested", "step.cancelled", "step.cancelled",
+		"execution.cancelled")
+}

@@ -42,8 +42,8 @@ unready: 503. ServeMux canonical path redirects retain standard Go behavior.
 SIGINT and SIGTERM initiate graceful shutdown; expiration forces connection
 closure. Readiness checks persistence connectivity with a two-second deadline.
 PostgreSQL uses pool.Ping; memory checks context cancellation. Readiness does
-not validate schema availability. Startup schema version validation is deferred. Execution endpoints,
-authentication, TLS termination, pagination and durable execution ownership
+not validate schema availability. Startup schema version validation is deferred. The internal execution service is described in [execution service](execution-service.md).
+Execution HTTP endpoints, authentication, TLS termination, pagination and durable execution ownership
 are deferred.
 
 ## Future logging improvements
@@ -52,3 +52,13 @@ Replace standard text logging with structured logging using `log/slog`.
 Include request IDs, HTTP methods, route patterns, response statuses and
 errors where applicable. Distinguish expected client disconnects from server
 failures and avoid logging sensitive request data.
+
+## Future configuration improvements
+
+Replace environment variables as the primary application configuration
+mechanism with a structured configuration file selected at startup. Organize
+settings by subsystem (HTTP, persistence, execution, logging and observability),
+provide defaults where appropriate, and validate all settings before startup.
+Keep database passwords and other secrets separate from general configuration
+and out of version control. The file format and any environment override
+policy will be decided in the configuration design PR.
