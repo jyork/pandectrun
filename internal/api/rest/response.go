@@ -3,6 +3,7 @@ package rest
 import (
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 
 	"github.com/jyork/pandectrun/internal/engine"
@@ -18,7 +19,9 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(status)
-	_, _ = w.Write(append(data, '\n'))
+	if _, err := w.Write(append(data, '\n')); err != nil {
+		log.Printf("Failed to write HTTP response: %v", err)
+	}
 }
 
 func writeError(w http.ResponseWriter, status int, code, message string) {

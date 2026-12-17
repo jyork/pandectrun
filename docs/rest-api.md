@@ -58,3 +58,10 @@ PostgreSQL uses pool.Ping; memory checks context cancellation. Readiness does
 not validate schema availability. Startup schema version validation is deferred. Execution endpoints,
 authentication, TLS termination, pagination and durable execution ownership
 are deferred.
+
+## Future logging improvements
+
+Replace standard text logging with structured logging using `log/slog`.
+Include request IDs, HTTP methods, route patterns, response statuses and
+errors where applicable. Distinguish expected client disconnects from server
+failures and avoid logging sensitive request data.
